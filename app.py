@@ -11,7 +11,6 @@ st.title("📚 AI Syllabus & PYP Chapter Mapper")
 st.write("अपनी Syllabus और PYP (Previous Year Paper) PDF अपलोड करें और AI से चैप्टर-वाइज मैपिंग करवाएं।")
 
 # 2. API Key Configuration
-# सुरक्षा के लिए API Key को Streamlit के Secrets (Environment) से लोड करना सबसे बेस्ट है
 API_KEY = st.sidebar.text_input("Enter Gemini API Key", type="password", value=os.getenv("GENAI_API_KEY", ""))
 
 if not API_KEY:
@@ -58,20 +57,23 @@ def chunk_text(text, max_chars=8000):
         chunks.append("\n".join(current))
     return chunks
 
-# 5. Gemini AI को कॉल करने का फ़ंक्शन (Retry Logic के साथ)
-def call_gemini(prompt, model_name="gemini-1.5-flash"):
+# 5. Gemini AI को कॉल करने का फ़ंक्शन (नए SDK के अनुसार संशोधित)
+def call_gemini(prompt):
     try:
-        resp = client.models.generate_content(model=model_name, contents=prompt)
-        if hasattr(resp, "text"):
+        # नए google-genai SDK में gemini-2.5-flash सबसे बेस्ट और तेज मॉडल है
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt
+        )
+        if resp and hasattr(resp, "text"):
             return resp.text
         return str(resp)
     except Exception as e:
-        # अगर Rate Limit (429) एरर आए तो थोड़ा रुककर दोबारा प्रयास करें
         if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
             st.warning("⚠️ Rate limit आ गई है, 15 सेकंड का ब्रेक ले रहे हैं...")
             time.sleep(15)
             try:
-                resp = client.models.generate_content(model=model_name, contents=prompt)
+                resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
                 return resp.text if hasattr(resp, "text") else str(resp)
             except Exception as retry_e:
                 st.error(f"दुबारा प्रयास भी फेल हुआ: {str(retry_e)}")
@@ -84,7 +86,6 @@ def call_gemini(prompt, model_name="gemini-1.5-flash"):
 # 6. WEBSITE WEB-UI & CORE FLOW
 # ==========================================
 
-# दो कॉलम लेआउट फाइल्स अपलोड करने के लिए
 col1, col2 = st.columns(2)
 
 with col1:
@@ -93,7 +94,6 @@ with col1:
 with col2:
     pyp_file = st.file_uploader("2. PYP Paper PDF अपलोड करें", type=["pdf"])
 
-# प्रोसेसिंग बटन
 if st.button("🚀 Start AI Analysis & Mapping", type="primary"):
     if not syllabus_file or not pyp_file:
         st.error("❌ कृपया दोनों PDF फाइलें (Syllabus और PYP) अपलोड करें!")
@@ -127,7 +127,6 @@ if st.button("🚀 Start AI Analysis & Mapping", type="primary"):
             pyp_chunks = chunk_text(raw_pyp_text)
             combined_output = ""
             
-            # प्रोग्रेस बार यूजर को दिखाने के लिए
             progress_bar = st.progress(0)
             
             for idx, p_chunk in enumerate(pyp_chunks):
@@ -149,21 +148,16 @@ if st.button("🚀 Start AI Analysis & Mapping", type="primary"):
                 if chunk_resp:
                     combined_output += chunk_resp + "\n\n"
                 
-                # प्रोग्रेस अपडेट करना
                 progress_bar.progress((idx + 1) / len(pyp_chunks))
-                
-                # फ्री टियर ब्लॉकिंग से बचने के लिए छोटा सा डिले
                 time.sleep(3)
             
             # स्टेप 4: फाइनल रिजल्ट दिखाना और डाउनलोड देना
             if combined_output.strip():
                 st.success("🎉 बधाई हो! आपका चैप्टर-वाइज एनालिसिस 100% पूरा हो गया है।")
                 
-                # रिजल्ट को वेबसाइट पर दिखाना
                 st.subheader("📋 AI Mapped Result Preview:")
                 st.text_area("Output Text", value=combined_output, height=400)
                 
-                # डायरेक्ट डाउनलोड बटन (.txt फाइल के लिए)
                 st.download_button(
                     label="📥 Download Mapped Output File",
                     data=combined_output,
